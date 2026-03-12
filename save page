@@ -1,0 +1,125 @@
+// ==UserScript==
+// @name         Save Page HTML
+// @namespace    http://tampermonkey.net/
+// @version      1.0
+// @description  Save live rendered HTML of the current page to a file
+// @author       You
+// @match        *://*/*
+// @grant        GM_registerMenuCommand
+// @run-at       document-idle
+// ==/UserScript==
+
+(function () {
+  'use strict';
+
+  // ── Helpers ──────────────────────────────────────────────────────────────
+
+  function sanitizeFilename(str) {
+    return str.replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, '_').slice(0, 180);
+  }
+
+  function buildFilename(keywords) {
+    const title = document.title || 'untitled';
+    const base = sanitizeFilename(title);
+    const kw   = keywords.trim();
+    return kw ? `${base} yy ${sanitizeFilename(kw)}.html` : `${base}.html`;
+  }
+
+  function savePage() {
+    try {
+      // 1. Prompt for keywords
+      const keywords = prompt('Enter keywords:');
+      if (keywords === null) return; // user cancelled
+
+      // 2. Capture live DOM
+      const url  = window.location.href;
+      const html = `<!-- ${url} -->\n` + document.documentElement.outerHTML;
+
+      // 3. Build filename
+      const filename = buildFilename(keywords);
+
+      // 4. Trigger download
+      const blob = new Blob([html], { type: 'text/html' });
+      const a    = document.createElement('a');
+      a.href     = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(a.href);
+
+    } catch (err) {
+      console.error('[SavePage] Error:', err);
+    }
+  }
+
+  // ── Menu command ─────────────────────────────────────────────────────────
+
+  GM_registerMenuCommand('Save Page HTML ☑️', savePage);
+
+  // ── Floating button ───────────────────────────────────────────────────────
+
+  const btn = document.createElement('button');
+
+  Object.assign(btn.style, {
+    position:               'fixed',
+    bottom:                 '40px',
+    left:                   '10px',
+    width:                  '44px',
+    height:                 '44px',
+    zIndex:                 '2147483647',
+    display:                'flex',
+    alignItems:             'center',
+    justifyContent:         'center',
+    fontSize:               '23px',
+    lineHeight:             '1',
+    padding:                '0',
+    background:             'none',
+    border:                 'none',
+    color:                  'inherit',
+    cursor:                 'pointer',
+    pointerEvents:          'auto',
+    WebkitTapHighlightColor:'transparent',
+  });
+
+  btn.setAttribute('title', 'Save Page HTML');
+  btn.setAttribute('aria-label', 'Save Page HTML');
+
+  const icon = document.createElement('span');
+  Object.assign(icon.style, {
+    display:   'inline-block',
+    transform: 'scale(1.4)',
+  });
+  icon.textContent = '☑️';
+
+  btn.appendChild(icon);
+
+  // Click
+  btn.addEventListener('click', savePage);
+
+  // Touch (prevent double-fire with click)
+  btn.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    savePage();
+  });
+
+  // Keyboard (Enter / Space)
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      savePage();
+    }
+  });
+
+  // Inject after DOM is ready
+  function inject() {
+    if (document.body) {
+      document.body.appendChild(btn);
+    } else {
+      document.addEventListener('DOMContentLoaded', () => document.body.appendChild(btn));
+    }
+  }
+
+  inject();
+
+})();
